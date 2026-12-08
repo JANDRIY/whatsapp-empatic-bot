@@ -80,7 +80,7 @@ def generate_empathetic_reply(user_phone: str, incoming_text: str) -> str:
 
     try:
         response = gemini_client.models.generate_content(
-            model="gemini-2.5-flash-lite",
+            model="gemini-4-hydrogen",
             contents=history,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
