@@ -1,4 +1,5 @@
 import os
+import re
 import logging
 import requests
 from flask import Flask, request, jsonify
@@ -33,9 +34,23 @@ Reglas:
 """
 
 
+def normalize_whatsapp_recipient(phone: str) -> str:
+    """Limpia el número y corrige el '521' de México a '52' si aplica."""
+    digits = re.sub(r"\D", "", phone or "")
+    # En México, si viene como 521 + 10 dígitos (13 dígitos), lo normalizamos a 52 + 10 dígitos
+    if len(digits) == 13 and digits.startswith("521"):
+        return "52" + digits[3:]
+    return digits
+
+
 def send_whatsapp_message(to_phone: str, text: str) -> None:
     if not WHATSAPP_TOKEN or not PHONE_NUMBER_ID:
         logger.error("Faltan WHATSAPP_TOKEN o PHONE_NUMBER_ID en las variables de entorno.")
+        return
+
+    recipient = normalize_whatsapp_recipient(to_phone)
+    if not recipient:
+        logger.error("Número destinatario inválido: %r", to_phone)
         return
 
     url = f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/{PHONE_NUMBER_ID}/messages"
@@ -46,7 +61,7 @@ def send_whatsapp_message(to_phone: str, text: str) -> None:
     payload = {
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
-        "to": to_phone,
+        "to": recipient,
         "type": "text",
         "text": {
             "preview_url": False,
@@ -57,9 +72,15 @@ def send_whatsapp_message(to_phone: str, text: str) -> None:
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=15)
         if resp.status_code >= 400:
-            logger.error("Error de WhatsApp API (%s): %s", resp.status_code, resp.text)
+            logger.error(
+                "Error de WhatsApp API (%s) al enviar a %s (original %s): %s",
+                resp.status_code,
+                recipient,
+                to_phone,
+                resp.text,
+            )
         else:
-            logger.info("Mensaje enviado correctamente a %s", to_phone)
+            logger.info("Mensaje enviado correctamente a %s", recipient)
     except requests.RequestException as exc:
         logger.exception("Error de red al enviar mensaje a WhatsApp: %s", exc)
 
@@ -158,4 +179,4 @@ def receive_webhook():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    app.run(host="0.0.0.0", port=port)                          
